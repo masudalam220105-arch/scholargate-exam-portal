@@ -1,0 +1,6 @@
+{
+  "name": "ScholarGate — STEM & IT Exam Portal",
+  "description": "Online MCQ examination portal with admin admission-code generation, optional STEM tracks (Arduino Kit, AI Scientist, Video Maker), and compulsory IT & Science Department assessment.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

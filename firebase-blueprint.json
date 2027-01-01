@@ -1,0 +1,168 @@
+{
+  "entities": {
+    "PortalSettings": {
+      "title": "PortalSettings",
+      "description": "Exam portal display configuration, timing, question counts, and pass thresholds.",
+      "type": "object",
+      "properties": {
+        "portalTitle": { "type": "string", "maxLength": 100 },
+        "institutionName": { "type": "string", "maxLength": 100 },
+        "durationMinutes": { "type": "number" },
+        "optionalTotalQuestions": { "type": "number" },
+        "optionalPassScore": { "type": "number" },
+        "compulsoryTotalQuestions": { "type": "number" },
+        "compulsoryPassScore": { "type": "number" },
+        "showInstantResults": { "type": "boolean" },
+        "schemaVersion": { "type": "number" },
+        "migratedFromJsonAt": { "type": "string" }
+      },
+      "required": [
+        "portalTitle",
+        "institutionName",
+        "durationMinutes",
+        "optionalTotalQuestions",
+        "optionalPassScore",
+        "compulsoryTotalQuestions",
+        "compulsoryPassScore",
+        "showInstantResults"
+      ]
+    },
+    "AdminAuth": {
+      "title": "AdminAuth",
+      "description": "Server-only administrator passcode hash.",
+      "type": "object",
+      "properties": {
+        "adminPasscodeHash": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      }
+    },
+    "Question": {
+      "title": "Question",
+      "description": "Multiple-choice exam question stored in a section bank.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "sectionId": {
+          "type": "string",
+          "enum": ["arduino_kit", "ai_scientist", "video_maker", "it_science"]
+        },
+        "prompt": { "type": "string", "maxLength": 800 },
+        "options": { "type": "array" },
+        "correctIndex": { "type": "number" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "sectionId", "prompt", "options", "correctIndex", "createdAt"]
+    },
+    "AccessCode": {
+      "title": "AccessCode",
+      "description": "Candidate admission number, access code, assigned question IDs, and live exam progress.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "admissionNumber": { "type": "string", "maxLength": 40 },
+        "studentName": { "type": "string", "maxLength": 80 },
+        "accessCode": { "type": "string", "maxLength": 16 },
+        "status": {
+          "type": "string",
+          "enum": ["unused", "in_progress", "submitted", "revoked"]
+        },
+        "chosenOptionalSection": { "type": "string" },
+        "examPhase": { "type": "string" },
+        "startedAt": { "type": "string" },
+        "submittedAt": { "type": "string" },
+        "answers": { "type": "object" },
+        "flaggedIds": { "type": "array" },
+        "questionIdsBySection": { "type": "object" },
+        "createdAt": { "type": "string" },
+        "resultStatus": { "type": "string" },
+        "passed": { "type": "boolean" },
+        "scoreSummary": { "type": "string" },
+        "optionalResult": { "type": "string" },
+        "compulsoryResult": { "type": "string" },
+        "submissionId": { "type": "string" }
+      },
+      "required": ["id", "admissionNumber", "studentName", "accessCode", "status", "createdAt"]
+    },
+    "Submission": {
+      "title": "Submission",
+      "description": "Graded exam submission record and question-by-question review.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "codeId": { "type": "string", "maxLength": 128 },
+        "admissionNumber": { "type": "string", "maxLength": 40 },
+        "studentName": { "type": "string", "maxLength": 80 },
+        "optionalSectionId": {
+          "type": "string",
+          "enum": ["arduino_kit", "ai_scientist", "video_maker"]
+        },
+        "optionalBreakdown": { "type": "object" },
+        "compulsoryBreakdown": { "type": "object" },
+        "totalCorrect": { "type": "number" },
+        "totalQuestions": { "type": "number" },
+        "totalPassTarget": { "type": "number" },
+        "totalPercentage": { "type": "number" },
+        "passed": { "type": "boolean" },
+        "resultStatus": { "type": "string", "enum": ["PASS", "FAIL"] },
+        "scoreSummary": { "type": "string" },
+        "startedAt": { "type": "string" },
+        "submittedAt": { "type": "string" },
+        "durationUsedSeconds": { "type": "number" },
+        "answers": { "type": "object" },
+        "reviewItems": { "type": "array" }
+      },
+      "required": [
+        "id",
+        "codeId",
+        "admissionNumber",
+        "studentName",
+        "optionalSectionId",
+        "optionalBreakdown",
+        "compulsoryBreakdown",
+        "totalCorrect",
+        "totalQuestions",
+        "totalPassTarget",
+        "totalPercentage",
+        "passed",
+        "startedAt",
+        "submittedAt",
+        "durationUsedSeconds",
+        "answers"
+      ]
+    },
+    "CandidateHistory": {
+      "title": "CandidateHistory",
+      "description": "Cross-attempt question IDs and prompts seen by a candidate to prevent repeats.",
+      "type": "object",
+      "properties": {
+        "admissionNumber": { "type": "string", "maxLength": 40 },
+        "questionIds": { "type": "array" },
+        "prompts": { "type": "array" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["admissionNumber", "questionIds", "prompts"]
+    }
+  },
+  "firestore": {
+    "/portal_config/{configId}": {
+      "schema": { "$ref": "#/entities/PortalSettings" },
+      "description": "Server-managed exam settings and admin auth configuration."
+    },
+    "/questions/{questionId}": {
+      "schema": { "$ref": "#/entities/Question" },
+      "description": "Exam question bank documents."
+    },
+    "/access_codes/{codeId}": {
+      "schema": { "$ref": "#/entities/AccessCode" },
+      "description": "Candidate access codes and in-progress exam state."
+    },
+    "/submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/Submission" },
+      "description": "Completed exam submissions and answer review."
+    },
+    "/candidate_history/{admissionNumber}": {
+      "schema": { "$ref": "#/entities/CandidateHistory" },
+      "description": "Previously seen question history per normalized admission number."
+    }
+  }
+}

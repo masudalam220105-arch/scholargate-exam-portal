@@ -1,0 +1,31 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // All database reads and writes run exclusively through the authenticated Express backend
+    // using the Firebase Admin SDK. Direct client access is denied to protect answer keys,
+    // admin passcode hashes, candidate access codes, and exam submissions.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    match /portal_config/{configId} {
+      allow read, write: if false;
+    }
+
+    match /questions/{questionId} {
+      allow read, write: if false;
+    }
+
+    match /access_codes/{codeId} {
+      allow read, write: if false;
+    }
+
+    match /submissions/{submissionId} {
+      allow read, write: if false;
+    }
+
+    match /candidate_history/{admissionNumber} {
+      allow read, write: if false;
+    }
+  }
+}
