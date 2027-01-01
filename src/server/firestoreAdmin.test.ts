@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  getFirestoreInstance,
   isVercelRuntime,
   parseDedicatedServiceAccountEnv,
   parseWifConfig,
@@ -146,4 +147,17 @@ test('resolveFirebaseAuthMode fails closed on Vercel without WIF or dedicated cr
 
   const adcMode = resolveFirebaseAuthMode({ NODE_ENV: 'development' }, 'test-proj');
   assert.equal(adcMode.mode, 'adc');
+});
+
+test('getFirestoreInstance initializes Firestore directly in Vercel WIF mode without invalid-credential error', () => {
+  const db = getFirestoreInstance({
+    VERCEL: '1',
+    NODE_ENV: 'production',
+    FIREBASE_PROJECT_ID: 'it-department-test-8f087',
+    GCP_WORKLOAD_IDENTITY_PROVIDER:
+      'projects/929184886553/locations/global/workloadIdentityPools/vercel-pool/providers/vercel-oidc',
+    GCP_SERVICE_ACCOUNT_EMAIL: 'scholargate-vercel-447@it-department-test-8f087.iam.gserviceaccount.com',
+  });
+  assert.equal(typeof db.collection, 'function');
+  assert.equal(typeof db.runTransaction, 'function');
 });

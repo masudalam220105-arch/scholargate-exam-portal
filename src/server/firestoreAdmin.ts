@@ -10,8 +10,8 @@ import {
   type GoogleOAuthAccessToken,
   type ServiceAccount,
 } from 'firebase-admin/app';
-import { getFirestore, type Firestore } from 'firebase-admin/firestore';
-import { IdentityPoolClient } from 'google-auth-library';
+import { getFirestore, Firestore, type Settings } from 'firebase-admin/firestore';
+import { GoogleAuth, IdentityPoolClient } from 'google-auth-library';
 
 export interface FirebaseRuntimeConfig {
   projectId: string;
@@ -29,6 +29,7 @@ interface AppletConfigFile {
 }
 
 const configuredFirestoreDbs = new WeakSet<Firestore>();
+const cachedWifFirestoreDbs = new Map<string, Firestore>();
 
 const WIF_AUDIENCE_REGEX =
   /^\/\/iam\.googleapis\.com\/projects\/[^/\s]+\/locations\/[^/\s]+\/workloadIdentityPools\/[^/\s]+\/providers\/[^/\s]+$/;
@@ -172,17 +173,18 @@ export function parseDedicatedServiceAccountEnv(
   };
 }
 
-export function createWifCredential(wif: WifConfig): Credential {
+export function createWifIdentityPoolClient(wif: WifConfig): IdentityPoolClient {
   const impersonationUrl = `https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${encodeURIComponent(
     wif.serviceAccountEmail,
   )}:generateAccessToken`;
 
-  const client = new IdentityPoolClient({
+  return new IdentityPoolClient({
     type: 'external_account',
     audience: wif.audience,
     subject_token_type: 'urn:ietf:params:oauth:token-type:jwt',
     token_url: 'https://sts.googleapis.com/v1/token',
     service_account_impersonation_url: impersonationUrl,
+    scopes: ['https://www.googleapis.com/auth/cloud-platform'],
     subject_token_supplier: {
       async getSubjectToken() {
         const token = await getVercelOidcToken();
@@ -195,6 +197,15 @@ export function createWifCredential(wif: WifConfig): Credential {
       },
     },
   });
+}
+
+export function createWifGoogleAuth(wif: WifConfig): GoogleAuth {
+  const client = createWifIdentityPoolClient(wif);
+  return new GoogleAuth({ authClient: client });
+}
+
+export function createWifCredential(wif: WifConfig): Credential {
+  const client = createWifIdentityPoolClient(wif);
 
   return {
     async getAccessToken(): Promise<GoogleOAuthAccessToken> {
@@ -243,27 +254,42 @@ export function resolveFirebaseAuthMode(
   return { mode: 'adc' };
 }
 
-export function getFirestoreInstance(): Firestore {
-  const { projectId, databaseId } = resolveFirestoreConfig();
+export function getFirestoreInstance(env: NodeJS.ProcessEnv = process.env): Firestore {
+  const { projectId, databaseId } = resolveFirestoreConfig(env);
+  const auth = resolveFirebaseAuthMode(env, projectId);
+
+  // firebase-admin's getFirestore(app) only accepts ServiceAccountCredential or ADC and rejects
+  // custom Credential objects. For Workload Identity Federation, construct Firestore directly with GoogleAuth.
+  if (auth.mode === 'wif') {
+    const cacheKey = `${projectId}:${databaseId ?? '(default)'}:${auth.wif.audience}:${auth.wif.serviceAccountEmail}`;
+    const cached = cachedWifFirestoreDbs.get(cacheKey);
+    if (cached) {
+      return cached;
+    }
+
+    const wifSettings: Settings & { auth: GoogleAuth } = {
+      projectId,
+      ...(databaseId ? { databaseId } : {}),
+      auth: createWifGoogleAuth(auth.wif),
+      preferRest: isVercelRuntime(env),
+      ignoreUndefinedProperties: true,
+    };
+    const db = new Firestore(wifSettings);
+    configuredFirestoreDbs.add(db);
+    cachedWifFirestoreDbs.set(cacheKey, db);
+    return db;
+  }
 
   let app;
   if (getApps().length > 0) {
     app = getApp();
+  } else if (auth.mode === 'service_account_env') {
+    app = initializeApp({
+      projectId,
+      credential: cert(auth.serviceAccount),
+    });
   } else {
-    const auth = resolveFirebaseAuthMode(process.env, projectId);
-    if (auth.mode === 'wif') {
-      app = initializeApp({
-        projectId,
-        credential: createWifCredential(auth.wif),
-      });
-    } else if (auth.mode === 'service_account_env') {
-      app = initializeApp({
-        projectId,
-        credential: cert(auth.serviceAccount),
-      });
-    } else {
-      app = initializeApp({ projectId });
-    }
+    app = initializeApp({ projectId });
   }
 
   const db = databaseId ? getFirestore(app, databaseId) : getFirestore(app);
